@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ECO-Link 智能骑行模块 - 数据记录平台</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="导航">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">E</div>
+          <div>
+            <h1>ECO-Link</h1>
+            <p>骑安贴智能骑行模块</p>
+          </div>
+        </div>
+
+        <nav class="nav-list" aria-label="主要页面">
+          <a class="nav-item is-active" href="#dashboard">
+            <span aria-hidden="true">⌁</span>
+            实时仪表
+          </a>
+          <a class="nav-item" href="#records">
+            <span aria-hidden="true">▤</span>
+            数据记录
+          </a>
+          <a class="nav-item" href="#rules">
+            <span aria-hidden="true">⚙</span>
+            预警规则
+          </a>
+          <a class="nav-item" href="#device">
+            <span aria-hidden="true">◌</span>
+            蓝牙模块
+          </a>
+        </nav>
+
+        <section class="connection-panel" id="device" aria-label="蓝牙连接">
+          <div class="panel-title">模块连接</div>
+          <div class="status-row">
+            <span class="status-dot" id="statusDot"></span>
+            <span id="connectionText">未连接</span>
+          </div>
+          <button class="primary-button" id="connectButton" type="button">
+            <span aria-hidden="true">⌁</span>
+            连接蓝牙
+          </button>
+          <button class="ghost-button" id="disconnectButton" type="button" disabled>断开连接</button>
+          <p class="hint">Web Bluetooth 需要使用 Chrome 或 Edge，并通过 localhost / HTTPS 打开。</p>
+        </section>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">Ride safety data center</p>
+            <h2>智能骑行数据记录平台</h2>
+            <p class="subline">面向 ECO-Link 可拆卸模块，记录减速预警、碰撞检测、雨雾警示、定位与紧急呼救数据。</p>
+          </div>
+          <div class="topbar-actions">
+            <button class="tool-button" id="simulateButton" type="button">模拟数据</button>
+            <button class="tool-button" id="exportButton" type="button">导出 CSV</button>
+            <button class="danger-button" id="clearButton" type="button">清空</button>
+          </div>
+        </header>
+
+        <section class="hero-strip" aria-label="产品概览">
+          <div class="hero-copy">
+            <p class="eyebrow">95% helmet compatible · BLE linked · crash detection</p>
+            <h3>把普通头盔升级成主动预警终端</h3>
+            <div class="hero-stats">
+              <span><strong>50g</strong> 轻量模块</span>
+              <span><strong>100ms</strong> 响应延迟</span>
+              <span><strong>20m+</strong> 蓝牙连接范围</span>
+              <span><strong>10h+</strong> 定位续航</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="metric-grid" id="dashboard" aria-label="实时骑行数据">
+          <article class="metric-card speed">
+            <div class="metric-label">当前速度</div>
+            <div class="metric-value"><span id="speedValue">0.0</span><small>km/h</small></div>
+            <div class="metric-note" id="speedNote">等待模块上报</div>
+          </article>
+          <article class="metric-card">
+            <div class="metric-label">姿态倾角</div>
+            <div class="metric-value"><span id="leanValue">0</span><small>°</small></div>
+            <div class="metric-note">识别急转、摔倒和异常姿态</div>
+          </article>
+          <article class="metric-card">
+            <div class="metric-label">振动强度</div>
+            <div class="metric-value"><span id="vibrationValue">0.00</span><small>g</small></div>
+            <div class="metric-note">用于碰撞检测和路况颠簸分析</div>
+          </article>
+          <article class="metric-card">
+            <div class="metric-label">电量</div>
+            <div class="metric-value"><span id="batteryValue">--</span><small>%</small></div>
+            <div class="metric-note">智能模块剩余电量</div>
+          </article>
+        </section>
+
+        <section class="work-area">
+          <div class="chart-panel" aria-label="速度与姿态趋势">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Live stream</p>
+                <h3>速度与姿态趋势</h3>
+              </div>
+              <span class="record-count" id="recordCount">0 条记录</span>
+            </div>
+            <canvas id="rideChart" width="960" height="320" aria-label="骑行数据折线图"></canvas>
+          </div>
+
+          <aside class="alert-panel" aria-label="安全提醒">
+            <div class="section-heading compact">
+              <div>
+                <p class="eyebrow">Safety</p>
+                <h3>安全提醒</h3>
+              </div>
+            </div>
+            <div class="alert-list" id="alertList">
+              <div class="empty-state">连接模块后会在这里显示急减速、摔倒姿态和强振动提醒。</div>
+            </div>
+          </aside>
+        </section>
+
+        <section class="rules-section" id="rules">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Rule editor</p>
+              <h3>预警规则</h3>
+            </div>
+          </div>
+          <div class="rules-grid">
+            <label>
+              超速阈值 km/h
+              <input id="speedLimit" type="number" min="5" max="80" step="1" value="30" />
+            </label>
+            <label>
+              摔倒倾角 °
+              <input id="leanLimit" type="number" min="10" max="90" step="1" value="42" />
+            </label>
+            <label>
+              碰撞振动 g
+              <input id="vibrationLimit" type="number" min="0.2" max="5" step="0.1" value="1.2" />
+            </label>
+            <label>
+              急减速 m/s²
+              <input id="brakeLimit" type="number" min="1" max="12" step="0.5" value="4.5" />
+            </label>
+          </div>
+        </section>
+
+        <section class="records-section" id="records">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">History</p>
+              <h3>本地记录</h3>
+            </div>
+            <div class="filter-group" role="group" aria-label="记录过滤">
+              <button class="chip is-selected" data-filter="all" type="button">全部</button>
+              <button class="chip" data-filter="warning" type="button">异常</button>
+              <button class="chip" data-filter="normal" type="button">正常</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>速度</th>
+                  <th>倾角</th>
+                  <th>振动</th>
+                  <th>电量</th>
+                  <th>急减速</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody id="recordsBody">
+                <tr>
+                  <td colspan="7" class="empty-cell">暂无记录</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="settings-section" aria-label="蓝牙解析设置">
+          <div class="section-heading compact">
+            <div>
+              <p class="eyebrow">BLE setup</p>
+              <h3>蓝牙数据格式</h3>
+            </div>
+          </div>
+          <div class="settings-grid">
+            <label>
+              Service UUID
+              <input id="serviceUuid" value="0000ffe0-0000-1000-8000-00805f9b34fb" />
+            </label>
+            <label>
+              Characteristic UUID
+              <input id="characteristicUuid" value="0000ffe1-0000-1000-8000-00805f9b34fb" />
+            </label>
+            <label>
+              数据格式
+              <select id="parserMode">
+                <option value="json">JSON: {"speed":18.4,"lean":8,"vibration":0.12,"battery":91}</option>
+                <option value="csv">CSV: speed,lean,vibration,battery</option>
+              </select>
+            </label>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
