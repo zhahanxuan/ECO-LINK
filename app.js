@@ -1,5 +1,6 @@
 const STORAGE_KEY = "eco-link-ride-records";
 const SETTINGS_KEY = "eco-link-rule-settings";
+const API_BASE = window.location.protocol.startsWith("http") ? "" : "http://localhost:8080";
 
 const state = {
   device: null,
@@ -58,12 +59,18 @@ elements.filterButtons.forEach((button) => {
     saveRules();
     saveRecords();
     render();
+    saveRulesToBackend();
   });
 });
 
 window.addEventListener("resize", drawChart);
-applyRulesToForm();
-render();
+initApp();
+
+async function initApp() {
+  applyRulesToForm();
+  render();
+  await loadBackendState();
+}
 
 async function connectBluetooth() {
   if (!navigator.bluetooth) {
@@ -179,12 +186,25 @@ function evaluateReading(reading, previous) {
   };
 }
 
-function addReading(reading) {
+async function addReading(reading) {
   state.records.unshift(reading);
   state.records = state.records.slice(0, 500);
   state.lastReading = reading;
   saveRecords();
   render();
+
+  try {
+    const saved = await apiRequest("/api/records", {
+      method: "POST",
+      body: JSON.stringify(reading),
+    });
+    state.records[0] = saved.record;
+    state.lastReading = saved.record;
+    saveRecords();
+    render();
+  } catch (error) {
+    console.warn("Backend record sync failed:", error);
+  }
 }
 
 function addSimulatedReading() {
@@ -342,6 +362,11 @@ function exportCsv() {
     return;
   }
 
+  if (window.location.protocol.startsWith("http")) {
+    window.location.href = "/api/export.csv";
+    return;
+  }
+
   const header = [
     "time",
     "speed_kmh",
@@ -376,11 +401,17 @@ function exportCsv() {
   URL.revokeObjectURL(url);
 }
 
-function clearRecords() {
+async function clearRecords() {
   state.records = [];
   state.lastReading = null;
   saveRecords();
   render();
+
+  try {
+    await apiRequest("/api/records", { method: "DELETE" });
+  } catch (error) {
+    console.warn("Backend clear failed:", error);
+  }
 }
 
 function updateConnection(connected, name = "") {
@@ -435,6 +466,20 @@ function saveRules() {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.rules));
 }
 
+async function saveRulesToBackend() {
+  try {
+    const response = await apiRequest("/api/rules", {
+      method: "PUT",
+      body: JSON.stringify({ rules: state.rules }),
+    });
+    state.rules = response.rules;
+    saveRules();
+    await loadBackendRecords();
+  } catch (error) {
+    console.warn("Backend rules sync failed:", error);
+  }
+}
+
 function loadRules() {
   const defaults = {
     speedLimit: 30,
@@ -477,4 +522,48 @@ function randomBetween(min, max) {
 
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
+}
+
+async function loadBackendState() {
+  try {
+    const [rulesResponse, recordsResponse] = await Promise.all([
+      apiRequest("/api/rules"),
+      apiRequest("/api/records?limit=500"),
+    ]);
+
+    state.rules = rulesResponse.rules;
+    state.records = recordsResponse.records;
+    state.lastReading = state.records[0] || null;
+    saveRules();
+    saveRecords();
+    applyRulesToForm();
+    render();
+  } catch (error) {
+    console.warn("Backend state load failed:", error);
+  }
+}
+
+async function loadBackendRecords() {
+  const response = await apiRequest("/api/records?limit=500");
+  state.records = response.records;
+  state.lastReading = state.records[0] || null;
+  saveRecords();
+  render();
+}
+
+async function apiRequest(path, options = {}) {
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    ...options,
+  });
+
+  if (!response.ok) {
+    throw new Error(`API ${response.status}`);
+  }
+
+  if (response.status === 204) {
+    return null;
+  }
+
+  return response.json();
 }

@@ -1,19 +1,48 @@
 # ECO-Link 智能骑行模块数据记录平台
 
-这是一个基于 PPT 内容制作的静态数据记录网站，放在 `D:\Eco-link`。
+这是一个基于 PPT 内容制作的数据记录网站，放在 `D:\Eco-link`。项目包含前端页面和本地 Node.js 后端。
 
 ## 打开方式
 
-Web Bluetooth 需要安全上下文。建议在 `D:\Eco-link` 目录运行：
+Web Bluetooth 需要安全上下文。请在 `D:\Eco-link` 目录运行：
 
 ```powershell
-python -m http.server 8080
+node server.js
 ```
 
 然后用 Chrome 或 Edge 打开：
 
 ```text
 http://localhost:8080
+```
+
+如果 8080 被占用：
+
+```powershell
+$env:PORT=8081
+node server.js
+```
+
+然后打开 `http://localhost:8081`。
+
+## 后端接口
+
+数据会保存在：
+
+```text
+D:\Eco-link\data\db.json
+```
+
+接口包括：
+
+```text
+GET    /api/health
+GET    /api/records
+POST   /api/records
+DELETE /api/records
+GET    /api/rules
+PUT    /api/rules
+GET    /api/export.csv
 ```
 
 ## 蓝牙数据格式
