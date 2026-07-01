@@ -1,6 +1,7 @@
 const STORAGE_KEY = "eco-link-ride-records";
 const SETTINGS_KEY = "eco-link-rule-settings";
 const API_BASE = window.location.protocol.startsWith("http") ? "" : "http://localhost:8080";
+let simulatorPollTimer = null;
 
 const state = {
   device: null,
@@ -10,6 +11,12 @@ const state = {
   filter: "all",
   lastReading: null,
   rules: loadRules(),
+  simulator: {
+    running: false,
+    mode: "demo",
+    intervalMs: 1000,
+    tick: 0,
+  },
 };
 
 const elements = {
@@ -18,6 +25,12 @@ const elements = {
   simulateButton: document.querySelector("#simulateButton"),
   exportButton: document.querySelector("#exportButton"),
   clearButton: document.querySelector("#clearButton"),
+  simulatorStartButton: document.querySelector("#simulatorStartButton"),
+  simulatorStopButton: document.querySelector("#simulatorStopButton"),
+  simulatorMode: document.querySelector("#simulatorMode"),
+  simulatorRate: document.querySelector("#simulatorRate"),
+  simulatorRateValue: document.querySelector("#simulatorRateValue"),
+  simulatorStatus: document.querySelector("#simulatorStatus"),
   connectionText: document.querySelector("#connectionText"),
   statusDot: document.querySelector("#statusDot"),
   speedValue: document.querySelector("#speedValue"),
@@ -44,6 +57,11 @@ elements.disconnectButton.addEventListener("click", disconnectBluetooth);
 elements.simulateButton.addEventListener("click", addSimulatedReading);
 elements.exportButton.addEventListener("click", exportCsv);
 elements.clearButton.addEventListener("click", clearRecords);
+elements.simulatorStartButton.addEventListener("click", startBackendSimulator);
+elements.simulatorStopButton.addEventListener("click", stopBackendSimulator);
+elements.simulatorMode.addEventListener("change", handleSimulatorConfigChange);
+elements.simulatorRate.addEventListener("input", updateSimulatorRateLabel);
+elements.simulatorRate.addEventListener("change", handleSimulatorConfigChange);
 elements.filterButtons.forEach((button) => {
   button.addEventListener("click", () => {
     state.filter = button.dataset.filter;
@@ -208,6 +226,11 @@ async function addReading(reading) {
 }
 
 function addSimulatedReading() {
+  if (window.location.protocol.startsWith("http")) {
+    addBackendSimulatedReading();
+    return;
+  }
+
   const previousSpeed = state.records[0]?.speed ?? 18;
   const suddenBrake = Math.random() > 0.78;
   const nextSpeed = suddenBrake ? previousSpeed - randomBetween(8, 16) : previousSpeed + randomBetween(-4, 5);
@@ -221,6 +244,107 @@ function addSimulatedReading() {
   });
 
   addReading(reading);
+}
+
+async function addBackendSimulatedReading() {
+  try {
+    const response = await apiRequest("/api/simulator/next", {
+      method: "POST",
+      body: JSON.stringify({ mode: elements.simulatorMode.value }),
+    });
+    state.records.unshift(response.record);
+    state.records = state.records.slice(0, 500);
+    state.lastReading = response.record;
+    state.simulator = response.simulator;
+    saveRecords();
+    render();
+    renderSimulator();
+  } catch (error) {
+    console.warn("Backend simulator failed:", error);
+    showTransientAlert("后端模拟器不可用，已改用本地临时数据。", "danger");
+    const previousSpeed = state.records[0]?.speed ?? 18;
+    const reading = normalizeReading({
+      speed: clamp(previousSpeed + randomBetween(-4, 5), 0, 42),
+      lean: randomBetween(-48, 48),
+      vibration: Math.max(0.02, randomBetween(0.02, 1.65)),
+      battery: clamp((state.records[0]?.battery ?? 96) - randomBetween(0, 0.35), 8, 100),
+      latitude: 32.0603 + randomBetween(-0.005, 0.005),
+      longitude: 118.7969 + randomBetween(-0.005, 0.005),
+    });
+    addReading(reading);
+  }
+}
+
+async function startBackendSimulator() {
+  try {
+    const response = await apiRequest("/api/simulator/start", {
+      method: "POST",
+      body: JSON.stringify({
+        mode: elements.simulatorMode.value,
+        intervalMs: Number(elements.simulatorRate.value),
+      }),
+    });
+    state.simulator = response.simulator;
+    renderSimulator();
+    startSimulatorPolling();
+    await loadBackendRecords();
+  } catch (error) {
+    console.warn("Backend simulator start failed:", error);
+    showTransientAlert("启动模拟器失败，请确认 Node 服务正在运行。", "danger");
+  }
+}
+
+async function stopBackendSimulator() {
+  try {
+    const response = await apiRequest("/api/simulator/stop", { method: "POST" });
+    state.simulator = response.simulator;
+    renderSimulator();
+    stopSimulatorPolling();
+  } catch (error) {
+    console.warn("Backend simulator stop failed:", error);
+  }
+}
+
+async function handleSimulatorConfigChange() {
+  updateSimulatorRateLabel();
+  if (!state.simulator.running) return;
+  await startBackendSimulator();
+}
+
+function updateSimulatorRateLabel() {
+  elements.simulatorRateValue.textContent = `${(Number(elements.simulatorRate.value) / 1000).toFixed(2)} 秒/条`;
+}
+
+function renderSimulator() {
+  elements.simulatorMode.value = state.simulator.mode || "demo";
+  elements.simulatorRate.value = state.simulator.intervalMs || 1000;
+  updateSimulatorRateLabel();
+
+  elements.simulatorStartButton.disabled = state.simulator.running;
+  elements.simulatorStopButton.disabled = !state.simulator.running;
+  elements.simulatorStatus.textContent = state.simulator.running
+    ? `运行中，已生成 ${state.simulator.tick || 0} 条`
+    : "已停止";
+}
+
+function startSimulatorPolling() {
+  stopSimulatorPolling();
+  simulatorPollTimer = window.setInterval(refreshSimulatorRecords, 1000);
+}
+
+function stopSimulatorPolling() {
+  if (simulatorPollTimer) {
+    window.clearInterval(simulatorPollTimer);
+    simulatorPollTimer = null;
+  }
+}
+
+async function refreshSimulatorRecords() {
+  try {
+    await Promise.all([loadBackendRecords(), loadBackendSimulator()]);
+  } catch (error) {
+    console.warn("Simulator polling failed:", error);
+  }
 }
 
 function render() {
@@ -526,18 +650,22 @@ function clamp(value, min, max) {
 
 async function loadBackendState() {
   try {
-    const [rulesResponse, recordsResponse] = await Promise.all([
+    const [rulesResponse, recordsResponse, simulatorResponse] = await Promise.all([
       apiRequest("/api/rules"),
       apiRequest("/api/records?limit=500"),
+      apiRequest("/api/simulator"),
     ]);
 
     state.rules = rulesResponse.rules;
     state.records = recordsResponse.records;
+    state.simulator = simulatorResponse.simulator;
     state.lastReading = state.records[0] || null;
     saveRules();
     saveRecords();
     applyRulesToForm();
     render();
+    renderSimulator();
+    if (state.simulator.running) startSimulatorPolling();
   } catch (error) {
     console.warn("Backend state load failed:", error);
   }
@@ -549,6 +677,12 @@ async function loadBackendRecords() {
   state.lastReading = state.records[0] || null;
   saveRecords();
   render();
+}
+
+async function loadBackendSimulator() {
+  const response = await apiRequest("/api/simulator");
+  state.simulator = response.simulator;
+  renderSimulator();
 }
 
 async function apiRequest(path, options = {}) {

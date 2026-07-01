@@ -16,6 +16,18 @@ const defaultRules = {
   brakeLimit: 4.5,
 };
 
+const simulator = {
+  timer: null,
+  running: false,
+  mode: "demo",
+  intervalMs: 1000,
+  speed: 18,
+  battery: 96,
+  tick: 0,
+  startedAt: null,
+  lastRecord: null,
+};
+
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -119,6 +131,32 @@ async function handleApi(request, response, url) {
     return;
   }
 
+  if (method === "GET" && url.pathname === "/api/simulator") {
+    sendJson(response, 200, { simulator: getSimulatorState() });
+    return;
+  }
+
+  if (method === "POST" && url.pathname === "/api/simulator/start") {
+    const payload = await readJsonBody(request);
+    startSimulator(payload);
+    sendJson(response, 200, { simulator: getSimulatorState() });
+    return;
+  }
+
+  if (method === "POST" && url.pathname === "/api/simulator/stop") {
+    stopSimulator();
+    sendJson(response, 200, { simulator: getSimulatorState() });
+    return;
+  }
+
+  if (method === "POST" && url.pathname === "/api/simulator/next") {
+    const payload = await readJsonBody(request);
+    if (payload.mode) simulator.mode = normalizeSimulatorMode(payload.mode);
+    const record = appendSimulatedRecord();
+    sendJson(response, 201, { record, simulator: getSimulatorState() });
+    return;
+  }
+
   if (method === "GET" && url.pathname === "/api/export.csv") {
     const db = readDb();
     const csv = recordsToCsv(db.records);
@@ -213,6 +251,100 @@ function normalizeRecord(payload) {
   };
 
   return evaluateRecord(record, db.records[0], db.rules);
+}
+
+function appendSimulatedRecord() {
+  const db = readDb();
+  const record = evaluateRecord(createSimulatedReading(db.records[0]), db.records[0], db.rules);
+  db.records.unshift(record);
+  db.records = db.records.slice(0, maxRecords);
+  db.updatedAt = new Date().toISOString();
+  writeDb(db);
+  simulator.lastRecord = record;
+  return record;
+}
+
+function startSimulator(config = {}) {
+  simulator.mode = normalizeSimulatorMode(config.mode || simulator.mode);
+  simulator.intervalMs = clamp(Number(config.intervalMs || simulator.intervalMs), 250, 5000);
+
+  if (!simulator.running) {
+    simulator.startedAt = new Date().toISOString();
+    simulator.running = true;
+  }
+
+  if (simulator.timer) clearInterval(simulator.timer);
+  appendSimulatedRecord();
+  simulator.timer = setInterval(appendSimulatedRecord, simulator.intervalMs);
+}
+
+function stopSimulator() {
+  if (simulator.timer) clearInterval(simulator.timer);
+  simulator.timer = null;
+  simulator.running = false;
+}
+
+function getSimulatorState() {
+  return {
+    running: simulator.running,
+    mode: simulator.mode,
+    intervalMs: simulator.intervalMs,
+    startedAt: simulator.startedAt,
+    tick: simulator.tick,
+    lastRecord: simulator.lastRecord,
+  };
+}
+
+function createSimulatedReading(previous) {
+  simulator.tick += 1;
+  simulator.battery = clamp(simulator.battery - randomBetween(0.01, 0.08), 8, 100);
+
+  const phase = simulator.mode === "demo" ? simulator.tick % 36 : 0;
+  let speedShift = randomBetween(-2.2, 2.8);
+  let lean = randomBetween(-16, 16);
+  let vibration = randomBetween(0.08, 0.55);
+
+  if (simulator.mode === "sport") {
+    speedShift += randomBetween(1.0, 4.2);
+    lean = randomBetween(-34, 34);
+    vibration = randomBetween(0.18, 0.9);
+  }
+
+  if (simulator.mode === "rough") {
+    speedShift += randomBetween(-3.5, 2);
+    lean = randomBetween(-28, 28);
+    vibration = randomBetween(0.85, 1.8);
+  }
+
+  if (simulator.mode === "risk" || (simulator.mode === "demo" && phase >= 24 && phase < 31)) {
+    speedShift -= randomBetween(7, 14);
+    lean = randomBetween(-58, 58);
+    vibration = randomBetween(1.1, 2.4);
+  } else if (simulator.mode === "demo" && phase >= 12 && phase < 18) {
+    speedShift -= randomBetween(5, 11);
+    vibration = randomBetween(0.25, 0.9);
+  } else if (simulator.mode === "demo" && phase >= 18 && phase < 24) {
+    lean = randomBetween(-50, 50);
+    vibration = randomBetween(0.2, 0.75);
+  }
+
+  simulator.speed = clamp((previous?.speed ?? simulator.speed) + speedShift, 0, simulator.mode === "sport" ? 48 : 42);
+
+  return {
+    id: createId(),
+    time: new Date().toISOString(),
+    speed: simulator.speed,
+    lean,
+    vibration,
+    battery: simulator.battery,
+    latitude: 32.0603 + randomBetween(-0.006, 0.006),
+    longitude: 118.7969 + randomBetween(-0.006, 0.006),
+    source: "simulator",
+  };
+}
+
+function normalizeSimulatorMode(mode) {
+  return ["demo", "city", "sport", "rough", "risk"].includes(mode) ? mode : "demo";
 }
 
 function evaluateRecord(record, previous, rules = defaultRules) {
@@ -325,6 +457,10 @@ function numberOrThrow(value, name) {
 function nullableNumber(value) {
   const number = Number(value);
   return value === null || value === undefined || value === "" || Number.isNaN(number) ? null : number;
+}
+
+function randomBetween(min, max) {
+  return min + Math.random() * (max - min);
 }
 
 function clamp(value, min, max) {

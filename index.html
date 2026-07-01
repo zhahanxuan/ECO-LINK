@@ -59,7 +59,7 @@
             <p class="subline">面向 ECO-Link 可拆卸模块，记录减速预警、碰撞检测、雨雾警示、定位与紧急呼救数据。</p>
           </div>
           <div class="topbar-actions">
-            <button class="tool-button" id="simulateButton" type="button">模拟数据</button>
+            <button class="tool-button" id="simulateButton" type="button">生成一条</button>
             <button class="tool-button" id="exportButton" type="button">导出 CSV</button>
             <button class="danger-button" id="clearButton" type="button">清空</button>
           </div>
@@ -74,6 +74,37 @@
               <span><strong>100ms</strong> 响应延迟</span>
               <span><strong>20m+</strong> 蓝牙连接范围</span>
               <span><strong>10h+</strong> 定位续航</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="simulator-section" id="simulator" aria-label="数据模拟器">
+          <div class="section-heading compact">
+            <div>
+              <p class="eyebrow">Simulator</p>
+              <h3>数据模拟器</h3>
+            </div>
+            <span class="simulator-status" id="simulatorStatus">已停止</span>
+          </div>
+          <div class="simulator-controls">
+            <label>
+              模拟场景
+              <select id="simulatorMode">
+                <option value="demo">演示循环</option>
+                <option value="city">城市通勤</option>
+                <option value="sport">快速骑行</option>
+                <option value="rough">颠簸路面</option>
+                <option value="risk">风险压力测试</option>
+              </select>
+            </label>
+            <label>
+              上报间隔
+              <input id="simulatorRate" type="range" min="250" max="3000" step="250" value="1000" />
+              <span class="range-value" id="simulatorRateValue">1.00 秒/条</span>
+            </label>
+            <div class="simulator-actions">
+              <button class="primary-inline-button" id="simulatorStartButton" type="button">启动</button>
+              <button class="tool-button" id="simulatorStopButton" type="button" disabled>停止</button>
             </div>
           </div>
         </section>

@@ -149,6 +149,7 @@ button {
 }
 
 .primary-button,
+.primary-inline-button,
 .ghost-button,
 .tool-button,
 .danger-button,
@@ -170,6 +171,12 @@ button {
   color: #172026;
 }
 
+.primary-inline-button {
+  padding: 0 16px;
+  background: var(--green);
+  color: #fff;
+}
+
 .ghost-button {
   border: 1px solid rgba(255, 255, 255, 0.2);
   background: transparent;
@@ -177,7 +184,8 @@ button {
 }
 
 .ghost-button:disabled,
-.primary-button:disabled {
+.primary-button:disabled,
+.primary-inline-button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -305,6 +313,7 @@ button {
 .alert-panel,
 .records-section,
 .settings-section,
+.simulator-section,
 .rules-section {
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -369,6 +378,7 @@ button {
 .alert-panel,
 .records-section,
 .settings-section,
+.simulator-section,
 .rules-section {
   padding: 18px;
 }
@@ -396,6 +406,41 @@ button {
   background: var(--mint);
   color: var(--green-dark);
   font-size: 13px;
+  font-weight: 800;
+}
+
+.simulator-status {
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.simulator-controls {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.8fr) minmax(260px, 1.2fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.simulator-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.simulator-actions button {
+  min-width: 84px;
+}
+
+.range-value {
+  color: var(--green-dark);
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -533,9 +578,14 @@ select {
 
   .metric-grid,
   .work-area,
+  .simulator-controls,
   .rules-grid,
   .settings-grid {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .simulator-actions {
+    justify-content: flex-start;
   }
 
   .chart-panel {
@@ -557,6 +607,7 @@ select {
 
   .metric-grid,
   .work-area,
+  .simulator-controls,
   .rules-grid,
   .settings-grid {
     grid-template-columns: 1fr;
